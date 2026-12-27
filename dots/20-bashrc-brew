@@ -1,4 +1,0 @@
-eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-
-export PKG_CONFIG_PATH=/usr/share/pkgconfig:/usr/lib/x86_64-linux-gnu/pkgconfig:$(find $HOMEBREW_CELLAR -name 'pkgconfig' -type d | grep lib/pkgconfig | tr '\n' ':' | sed s/.$//)
-

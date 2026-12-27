@@ -1,25 +1,61 @@
 #!/usr/bin/env bash
+set -euo pipefail
 
-if [[ $# -eq 1 ]]; then
+usage() {
+    printf 'Usage: %s [directory]\n' "${0##*/}"
+    printf 'Select a project under TMX_ROOT (default: ~/work) and switch to its tmux session.\n'
+}
+
+if [[ ${1:-} == -h || ${1:-} == --help ]]; then
+    usage
+    exit 0
+fi
+if (( $# > 1 )); then
+    usage >&2
+    exit 2
+fi
+
+if ! command -v tmux >/dev/null 2>&1; then
+    printf 'tmx: tmux is required\n' >&2
+    exit 1
+fi
+
+if (( $# == 1 )); then
     selected=$1
 else
-    selected=$(find ~/work -mindepth 1 -maxdepth 2 -type d | fzf)
+    if ! command -v fzf >/dev/null 2>&1; then
+        printf 'tmx: fzf is required when no directory is supplied\n' >&2
+        exit 1
+    fi
+    TMX_ROOT=${TMX_ROOT:-$HOME/work}
+    if [[ ! -d "$TMX_ROOT" ]]; then
+        printf 'tmx: project root does not exist: %s\n' "$TMX_ROOT" >&2
+        exit 1
+    fi
+    selected=$(find "$TMX_ROOT" -mindepth 1 -maxdepth 2 -type d -print | fzf) || exit 0
 fi
 
-if [[ -z $selected ]]; then
+if [[ -z "$selected" ]]; then
+    exit 0
+fi
+if [[ ! -d "$selected" ]]; then
+    printf 'tmx: not a directory: %s\n' "$selected" >&2
+    exit 1
+fi
+selected=$(cd "$selected" && pwd -P)
+selected_name=$(basename "$selected" | tr '.' '_')
+
+if [[ -z ${TMUX:-} ]] && ! tmux list-sessions >/dev/null 2>&1; then
+    tmux new-session -s "$selected_name" -c "$selected"
     exit 0
 fi
 
-selected_name=$(basename "$selected" | tr . _)
-tmux_running=$(pgrep tmux)
-
-if [[ -z $TMUX ]] && [[ -z $tmux_running ]]; then
-    tmux new-session -s $selected_name -c $selected
-    exit 0
+if ! tmux has-session -t "=$selected_name" 2>/dev/null; then
+    tmux new-session -ds "$selected_name" -c "$selected"
 fi
 
-if ! tmux has-session -t=$selected_name 2> /dev/null; then
-    tmux new-session -ds $selected_name -c $selected
+if [[ -n ${TMUX:-} ]]; then
+    tmux switch-client -t "=$selected_name"
+else
+    tmux attach-session -t "=$selected_name"
 fi
-
-tmux switch-client -t $selected_name
